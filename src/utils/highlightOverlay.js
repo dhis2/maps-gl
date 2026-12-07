@@ -73,9 +73,19 @@ export const createHighlightOverlay = (map, { id, glLayers, beforeId }) => {
         })
     }
 
+    // Hidden while empty, since a visible layer makes MapLibre load its source's tiles
     const addOverlayLayer = (overlayLayer, colorProperty) => {
-        if (!mapgl.getLayer(overlayLayer.id)) {
-            mapgl.addLayer({ ...overlayLayer, source: sourceId }, beforeId)
+        if (mapgl.getLayer(overlayLayer.id)) {
+            mapgl.setLayoutProperty(overlayLayer.id, 'visibility', 'none')
+        } else {
+            mapgl.addLayer(
+                {
+                    ...overlayLayer,
+                    source: sourceId,
+                    layout: { ...overlayLayer.layout, visibility: 'none' },
+                },
+                beforeId
+            )
         }
         if (colorProperty) {
             colorPaint.push({
@@ -116,9 +126,39 @@ export const createHighlightOverlay = (map, { id, glLayers, beforeId }) => {
         featureIds: new Set(),
         color: undefined,
         colorPaint,
+        layerIds: overlayLayerIds,
+        isLayerVisible: true,
+        isShown: false,
     })
 
     return overlayLayerIds
+}
+
+const showWhenNeeded = (mapgl, overlay) => {
+    const isShown = overlay.isLayerVisible && overlay.featureIds.size > 0
+
+    if (isShown !== overlay.isShown) {
+        overlay.layerIds.forEach(layerId => {
+            if (mapgl.getLayer(layerId)) {
+                mapgl.setLayoutProperty(
+                    layerId,
+                    'visibility',
+                    isShown ? 'visible' : 'none'
+                )
+            }
+        })
+        overlay.isShown = isShown
+    }
+}
+
+export const setHighlightOverlayVisibility = (map, id, isVisible) => {
+    const mapgl = map.getMapGL()
+    const overlay = getOverlays(mapgl).get(getOverlaySourceId(id))
+
+    if (overlay) {
+        overlay.isLayerVisible = isVisible
+        showWhenNeeded(mapgl, overlay)
+    }
 }
 
 // Sends only the features added or removed since the last update
@@ -141,6 +181,7 @@ export const updateHighlightOverlay = (map, { id, features, color }) => {
     if (add.length || remove.length) {
         source.updateData({ add, remove })
         overlay.featureIds = featureIds
+        showWhenNeeded(mapgl, overlay)
     }
 
     if (color !== overlay.color) {
