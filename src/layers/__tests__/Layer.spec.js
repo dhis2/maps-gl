@@ -304,6 +304,23 @@ describe('Layer', () => {
             idFilter(['O6uvpzGd5pu', 'fdc6uOvgoji'])
         )
     })
+    it('Should not filter raster layers, which draw no features', () => {
+        const layer = new Layer({ data })
+        layer.addLayer({ id: 'layer-1-raster', type: 'raster' })
+        layer.addLayer({ id: 'layer-1', filter: isPolygon })
+
+        layer.addTo(mockMap)
+        layer.setVisibleIds(['O6uvpzGd5pu'])
+
+        expect(mockMapGL.setFilter).not.toHaveBeenCalledWith(
+            'layer-1-raster',
+            expect.anything()
+        )
+        expect(mockMapGL.setFilter).toHaveBeenCalledWith(
+            'layer-1',
+            expect.anything()
+        )
+    })
     it('Should restore the original static filter when shown ids is cleared', () => {
         const layer = new Layer({ data })
         layer.addLayer({ id: 'layer-1', filter: ['==', '$type', 'Polygon'] })
