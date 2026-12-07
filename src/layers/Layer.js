@@ -472,8 +472,9 @@ class Layer extends Evented {
             return
         }
 
-        this.getLayers().forEach(({ id, filter: baseFilter }) => {
-            if (this._visibleIdsFilterExemptIds.has(id)) {
+        this.getLayers().forEach(({ id, type, filter: baseFilter }) => {
+            // Raster layers draw no features to filter
+            if (type === 'raster' || this._visibleIdsFilterExemptIds.has(id)) {
                 return
             }
             mapgl.setFilter(id, buildVisibleIdsFilter(ids, baseFilter))
