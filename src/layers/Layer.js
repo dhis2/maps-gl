@@ -9,6 +9,7 @@ import {
     createHighlightOverlay,
     updateHighlightOverlay,
     removeHighlightOverlay,
+    setHighlightOverlayVisibility,
 } from '../utils/highlightOverlay.js'
 import { addImages } from '../utils/images.js'
 import { labelSource } from '../utils/labels.js'
@@ -209,11 +210,11 @@ class Layer extends Evented {
                     }
                 })
 
-                this._overlayLayerIds.forEach(layerId => {
-                    if (mapgl.getLayer(layerId)) {
-                        mapgl.setLayoutProperty(layerId, 'visibility', value)
-                    }
-                })
+                setHighlightOverlayVisibility(
+                    this.getMap(),
+                    this.getId(),
+                    isVisible
+                )
             }
 
             // isInteractive() depends on visibility, so the map's cached interactive ids go stale
