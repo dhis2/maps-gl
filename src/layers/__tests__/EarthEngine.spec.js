@@ -215,6 +215,24 @@ describe('EarthEngine', () => {
         expect(layer.getLayers().length).toBe(5)
     })
 
+    it('Should keep one set of layers when added again, e.g. after a basemap switch', async () => {
+        const layer = new EarthEngine(options)
+        await layer.addTo(mockMap)
+        const layers = layer.getLayers().map(({ id }) => id)
+
+        layer.removeFrom(mockMap)
+        mockMapGL.addLayer.mockClear()
+        await layer.addTo(mockMap)
+
+        expect(layer.getLayers().map(({ id }) => id)).toEqual(layers)
+        expect(mockMapGL.addLayer.mock.calls.map(([{ id }]) => id)).toEqual(
+            expect.arrayContaining(layers)
+        )
+
+        mockMapGL.getLayer.mockReturnValue(true)
+        expect(layer.getInteractiveIds()).toEqual([`${layer.getId()}-polygon`])
+    })
+
     it('Should not add the layer back after being removed while an addTo() call is still in flight', async () => {
         const layer = new EarthEngine(options)
 
