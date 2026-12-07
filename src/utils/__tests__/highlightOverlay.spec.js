@@ -192,6 +192,22 @@ describe('highlightOverlay', () => {
         expect(mapgl.addLayer).not.toHaveBeenCalled()
     })
 
+    it('adds no source when no layer is cloned, e.g. for a raster layer, since nothing would draw from it', () => {
+        const mapgl = createMockMapgl()
+        const map = createMockMap(mapgl)
+
+        const overlayIds = createHighlightOverlay(map, {
+            id: 'layer-1',
+            glLayers: [{ id: 'layer-1-raster', type: 'raster' }],
+        })
+        updateHighlightOverlay(map, { id: 'layer-1', features: [feature(1)] })
+        setHighlightOverlayVisibility(map, 'layer-1', false)
+
+        expect(overlayIds).toEqual([])
+        expect(mapgl.addSource).not.toHaveBeenCalled()
+        expect(mapgl.setLayoutProperty).not.toHaveBeenCalled()
+    })
+
     it('empties an existing source instead of adding it again, since its features are no longer tracked', () => {
         const mapgl = createMockMapgl({
             existingSourceId: getOverlaySourceId('layer-1'),
@@ -305,7 +321,10 @@ describe('highlightOverlay', () => {
     it('adds features with their own ids through updateData', () => {
         const mapgl = createMockMapgl()
         const map = createMockMap(mapgl)
-        createHighlightOverlay(map, { id: 'layer-1', glLayers: [] })
+        createHighlightOverlay(map, {
+            id: 'layer-1',
+            glLayers: [{ id: 'layer-1-point', type: 'circle', paint: {} }],
+        })
         const source = mapgl.getSource(getOverlaySourceId('layer-1'))
 
         updateHighlightOverlay(map, { id: 'layer-1', features: [feature(7)] })
@@ -320,7 +339,10 @@ describe('highlightOverlay', () => {
     it('sends only the features added or removed since the last update', () => {
         const mapgl = createMockMapgl()
         const map = createMockMap(mapgl)
-        createHighlightOverlay(map, { id: 'layer-1', glLayers: [] })
+        createHighlightOverlay(map, {
+            id: 'layer-1',
+            glLayers: [{ id: 'layer-1-point', type: 'circle', paint: {} }],
+        })
         const source = mapgl.getSource(getOverlaySourceId('layer-1'))
 
         updateHighlightOverlay(map, {
