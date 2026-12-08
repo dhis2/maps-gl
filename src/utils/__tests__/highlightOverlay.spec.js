@@ -37,6 +37,7 @@ const feature = id => ({ id, type: 'Feature', properties: {} })
 
 const createMockMap = mapgl => ({
     getMapGL: () => mapgl,
+    styleIsLoaded: () => true,
 })
 
 describe('highlightOverlay', () => {
@@ -467,6 +468,24 @@ describe('highlightOverlay', () => {
             })
         ).not.toThrow()
         expect(mapgl.setPaintProperty).not.toHaveBeenCalled()
+    })
+
+    it('forgets the overlay of a layer removed while a style loads, without touching that style', () => {
+        const mapgl = createMockMapgl()
+        const map = createMockMap(mapgl)
+        createHighlightOverlay(map, {
+            id: 'layer-1',
+            glLayers: [{ id: 'layer-1-point', type: 'circle', paint: {} }],
+        })
+        const source = mapgl.getSource(getOverlaySourceId('layer-1'))
+        map.styleIsLoaded = () => false
+
+        removeHighlightOverlay(map, 'layer-1', ['layer-1-point-highlight'])
+        updateHighlightOverlay(map, { id: 'layer-1', features: [feature(1)] })
+
+        expect(mapgl.removeLayer).not.toHaveBeenCalled()
+        expect(mapgl.removeSource).not.toHaveBeenCalled()
+        expect(source.updateData).not.toHaveBeenCalled()
     })
 
     it('removes overlay layers and source', () => {

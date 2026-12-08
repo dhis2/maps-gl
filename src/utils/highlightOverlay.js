@@ -219,6 +219,13 @@ export const removeHighlightOverlay = (map, id, overlayLayerIds = []) => {
         return
     }
 
+    // The registry isn't part of the style, so it is cleared while a style loads too
+    getOverlays(mapgl).delete(sourceId)
+
+    if (!map.styleIsLoaded()) {
+        return
+    }
+
     overlayLayerIds.forEach(layerId => {
         if (mapgl.getLayer(layerId)) {
             mapgl.removeLayer(layerId)
@@ -228,6 +235,4 @@ export const removeHighlightOverlay = (map, id, overlayLayerIds = []) => {
     if (mapgl.getSource(sourceId)) {
         mapgl.removeSource(sourceId)
     }
-
-    getOverlays(mapgl).delete(sourceId)
 }

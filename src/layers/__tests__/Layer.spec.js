@@ -1,6 +1,7 @@
 /* global mockMap, mockMapGL */
 import { idFilter, isPolygon } from '../../utils/filters.js'
 import {
+    removeHighlightOverlay,
     setHighlightOverlayVisibility,
     updateHighlightOverlay,
 } from '../../utils/highlightOverlay.js'
@@ -451,6 +452,20 @@ describe('Layer', () => {
 
         expect(mockMapGL.removeLayer).not.toHaveBeenCalled()
         expect(mockMapGL.removeSource).not.toHaveBeenCalled()
+    })
+    it('Should forget its highlight overlay when removed while the style is loading, since the overlay registry is not part of the style', () => {
+        const layer = new Layer()
+        layer.addTo(mockMap)
+        layer._overlayLayerIds = ['layer-1-highlight']
+        mockMap.styleIsLoaded.mockReturnValue(false)
+
+        layer.removeFrom(mockMap)
+
+        expect(removeHighlightOverlay).toHaveBeenCalledWith(
+            mockMap,
+            layer.getId(),
+            ['layer-1-highlight']
+        )
     })
     it('Should remove layers and sources once the style is loaded', () => {
         const layer = new Layer()
