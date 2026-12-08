@@ -1,4 +1,4 @@
-/* global mockMap, mockMapGL */
+/* global globalThis, mockMap, mockMapGL */
 import DonutCluster from '../DonutCluster.js'
 
 jest.mock('../../utils/highlightOverlay.js')

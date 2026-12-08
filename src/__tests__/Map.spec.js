@@ -169,7 +169,7 @@ describe('DHIS2 Maps-gl Map', () => {
             move: jest.fn(),
         })
 
-        const moveTo = (map, layerId, featureId, point = {}) => {
+        const moveTo = (map, layerId, featureId) => {
             map.getMapGL().queryRenderedFeatures = jest.fn(() => [
                 {
                     id: featureId,
@@ -178,7 +178,7 @@ describe('DHIS2 Maps-gl Map', () => {
                     properties: { id: featureId },
                 },
             ])
-            map.onMouseMove({ point })
+            map.onMouseMove({ point: {} })
         }
 
         const moveOffFeatures = map => {
@@ -267,7 +267,10 @@ describe('DHIS2 Maps-gl Map', () => {
                 mapgl.unproject = jest.fn(() => ({ lng: 10, lat: 20 }))
                 jest.spyOn(map, 'hideLabel')
 
-                moveTo(map, 'layer-a', 1, { x: 5, y: 6 })
+                mapgl.queryRenderedFeatures = jest.fn(() => [
+                    { layer: { id: 'layer-a' }, properties: { id: 1 } },
+                ])
+                map.onMouseMove({ point: { x: 5, y: 6 } })
                 await map.removeLayer(layerA)
                 if (leaveMap) {
                     map.onMouseOut({})

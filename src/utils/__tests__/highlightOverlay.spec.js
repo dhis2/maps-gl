@@ -139,7 +139,7 @@ describe('highlightOverlay', () => {
         )
     })
 
-    it('omits the filter when the base layer has none, rather than matching everything', () => {
+    it('copies no filter when the base layer has none', () => {
         const mapgl = createMockMapgl()
         const map = createMockMap(mapgl)
 

@@ -324,19 +324,17 @@ describe('Layer', () => {
             { validate: false }
         )
     })
-    it('Should restore the original static filter when shown ids is cleared', () => {
+    it("Should restore each layer's own filter when visible ids are cleared", () => {
         const layer = new Layer({ data })
-        layer.addLayer({ id: 'layer-1', filter: ['==', '$type', 'Polygon'] })
+        layer.addLayer({ id: 'layer-1', filter: isPolygon })
         layer.addLayer({ id: 'layer-1-points' })
 
         layer.addTo(mockMap)
         layer.setVisibleIds(null)
 
-        expect(mockMapGL.setFilter).toHaveBeenCalledWith(
-            'layer-1',
-            ['==', '$type', 'Polygon'],
-            { validate: false }
-        )
+        expect(mockMapGL.setFilter).toHaveBeenCalledWith('layer-1', isPolygon, {
+            validate: false,
+        })
         expect(mockMapGL.setFilter).toHaveBeenCalledWith(
             'layer-1-points',
             null,
