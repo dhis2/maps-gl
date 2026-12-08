@@ -1,6 +1,6 @@
 import getEarthEngineWorker from '../earthengine/index.js'
 import { getBufferGeometry } from '../utils/buffers.js'
-import { setTemplate } from '../utils/core.js'
+import { filterVisibleIds, setTemplate } from '../utils/core.js'
 import { defaultOptions, getWorkerOptions } from '../utils/earthengine.js'
 import { isPoint, featureCollection } from '../utils/geometry.js'
 import { polygonLayer, outlineLayer, pointLayer } from '../utils/layers.js'
@@ -244,6 +244,7 @@ class EarthEngine extends Layer {
     // Filter the org units features shown
     filter(ids) {
         this._filteredFeatureIds = ids
+        this._filteredIdSet = Array.isArray(ids) ? new Set(ids) : null
 
         const source = this.getMapGL().getSource(this.getId())
 
@@ -252,11 +253,16 @@ class EarthEngine extends Layer {
         }
 
         this._updateMask()
+        this._syncOverlay()
     }
 
-    setVisibleIds(ids) {
-        super.setVisibleIds(ids)
-        this._visibleIds = ids
+    // Org units hidden by filter() lose their highlight too
+    _getOverlayIds() {
+        return filterVisibleIds(super._getOverlayIds(), this._filteredIdSet)
+    }
+
+    _applyVisibleIds() {
+        super._applyVisibleIds()
         this._updateMask()
     }
 
@@ -268,14 +274,11 @@ class EarthEngine extends Layer {
             return
         }
 
-        const { _filteredFeatureIds: filteredIds, _visibleIds: visibleIds } =
-            this
+        const filteredIds = this._filteredFeatureIds
         const filteredIdSet = Array.isArray(filteredIds)
             ? new Set(filteredIds)
             : null
-        const visibleIdSet = Array.isArray(visibleIds)
-            ? new Set(visibleIds)
-            : null
+        const visibleIdSet = this._visibleIdSet
 
         const hidden = this.getFeatures().filter(feature => {
             const id = feature.properties.id

@@ -296,6 +296,14 @@ describe('Layer', () => {
             color: '#FFC800',
         })
     })
+    it("Should leave the overlay alone when visible ids change on a layer without hover or selection, since a group fills its sub-layers' overlays", () => {
+        const layer = new Layer({ data })
+        layer.addTo(mockMap)
+
+        layer.setVisibleIds(['O6uvpzGd5pu'])
+
+        expect(updateHighlightOverlay).not.toHaveBeenCalled()
+    })
     it('Should drop a hovered/selected id from the overlay once setVisibleIds() filters it out', () => {
         const layer = new Layer({ data })
         const source = layer.getId()
@@ -311,16 +319,21 @@ describe('Layer', () => {
             { id: 2, source },
         ])
     })
-    it('Should leave the overlay untouched when setVisibleIds() clears the filter (nothing to drop)', () => {
+    it('Should restore a hovered/selected id to the overlay once setVisibleIds() clears the restriction that had hidden it', () => {
         const layer = new Layer({ data })
+        const source = layer.getId()
 
         layer.addTo(mockMap)
         layer.highlight(['O6uvpzGd5pu'])
+        layer.setVisibleIds(['fdc6uOvgoji'])
         updateHighlightOverlay.mockClear()
 
         layer.setVisibleIds(null)
 
-        expect(updateHighlightOverlay).not.toHaveBeenCalled()
+        expect(updateHighlightOverlay).toHaveBeenCalledTimes(1)
+        expect(updateHighlightOverlay.mock.lastCall[1].features).toMatchObject([
+            { id: 1, source },
+        ])
     })
     it('Should restrict rendered features to the given ids, ANDed with any existing static filter', () => {
         const layer = new Layer({ data })
@@ -328,6 +341,7 @@ describe('Layer', () => {
         layer.addLayer({ id: 'layer-1-points' })
 
         layer.addTo(mockMap)
+        mockMapGL.getLayer.mockReturnValue(true)
         layer.setVisibleIds(['O6uvpzGd5pu', 'fdc6uOvgoji'])
 
         expect(mockMapGL.setFilter).toHaveBeenCalledWith(
@@ -341,12 +355,50 @@ describe('Layer', () => {
             { validate: false }
         )
     })
+    it('Should keep visible ids set while off the map, e.g. during a basemap switch, and apply them once added', () => {
+        const layer = new Layer({ data })
+        layer.addLayer({ id: 'layer-1' })
+
+        layer.setVisibleIds(['O6uvpzGd5pu'])
+        expect(mockMapGL.setFilter).not.toHaveBeenCalled()
+
+        mockMapGL.getLayer.mockReturnValue(true)
+        layer.addTo(mockMap)
+
+        expect(mockMapGL.setFilter).toHaveBeenCalledWith(
+            'layer-1',
+            idFilter(['O6uvpzGd5pu']),
+            { validate: false }
+        )
+    })
+    it('Should not re-apply unchanged visible ids, which would redo every filter and the overlay', () => {
+        const layer = new Layer({ data })
+        layer.addLayer({ id: 'layer-1' })
+        layer.addTo(mockMap)
+        mockMapGL.getLayer.mockReturnValue(true)
+
+        layer.setVisibleIds(null)
+        layer.setVisibleIds(['O6uvpzGd5pu'])
+        layer.setVisibleIds(['O6uvpzGd5pu'])
+
+        expect(mockMapGL.setFilter).toHaveBeenCalledTimes(1)
+    })
+    it('Should not filter layers that are not on the map yet, which MapLibre reports as an error', () => {
+        const layer = new Layer({ data })
+        layer.addLayer({ id: 'layer-1' })
+        layer.addTo(mockMap)
+
+        layer.setVisibleIds(['O6uvpzGd5pu'])
+
+        expect(mockMapGL.setFilter).not.toHaveBeenCalled()
+    })
     it('Should not filter raster layers, which draw no features', () => {
         const layer = new Layer({ data })
         layer.addLayer({ id: 'layer-1-raster', type: 'raster' })
         layer.addLayer({ id: 'layer-1', filter: isPolygon })
 
         layer.addTo(mockMap)
+        mockMapGL.getLayer.mockReturnValue(true)
         layer.setVisibleIds(['O6uvpzGd5pu'])
 
         const filteredIds = mockMapGL.setFilter.mock.calls.map(([id]) => id)
@@ -358,6 +410,8 @@ describe('Layer', () => {
         layer.addLayer({ id: 'layer-1-points' })
 
         layer.addTo(mockMap)
+        mockMapGL.getLayer.mockReturnValue(true)
+        layer.setVisibleIds(['O6uvpzGd5pu'])
         layer.setVisibleIds(null)
 
         expect(mockMapGL.setFilter).toHaveBeenCalledWith('layer-1', isPolygon, {
@@ -378,6 +432,7 @@ describe('Layer', () => {
         )
 
         layer.addTo(mockMap)
+        mockMapGL.getLayer.mockReturnValue(true)
         mockMapGL.setFilter.mockClear()
         layer.setVisibleIds(['O6uvpzGd5pu'])
 

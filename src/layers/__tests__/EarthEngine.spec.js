@@ -1,4 +1,5 @@
 /* global mockMap, mockMapGL */
+import * as highlightOverlay from '../../utils/highlightOverlay.js'
 import EarthEngine from '../EarthEngine.js'
 
 const urlFormat =
@@ -275,6 +276,22 @@ describe('EarthEngine', () => {
             expect(
                 featureIds(maskSource.setData.mock.lastCall[0]).sort()
             ).toEqual(['DiszpKrYNg8', 'fdc6uOvgoji'].sort())
+        })
+
+        it('leaves selected org units hidden by filter() out of the highlight, as setVisibleIds() does', async () => {
+            const { layer } = await addLayerWithMaskSource()
+            const updateOverlay = jest
+                .spyOn(highlightOverlay, 'updateHighlightOverlay')
+                .mockImplementation(() => {})
+            layer.select(['O6uvpzGd5pu', 'fdc6uOvgoji'], '#f00')
+
+            layer.filter(['fdc6uOvgoji', 'DiszpKrYNg8'])
+
+            const highlighted = updateOverlay.mock.lastCall[1].features.map(
+                ({ properties }) => properties.id
+            )
+            expect(highlighted).toEqual(['fdc6uOvgoji'])
+            updateOverlay.mockRestore()
         })
 
         it('setVisibleIds() masks the features it excludes', async () => {
