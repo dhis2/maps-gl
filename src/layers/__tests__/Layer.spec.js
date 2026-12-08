@@ -294,14 +294,15 @@ describe('Layer', () => {
         layer.addTo(mockMap)
         layer.setVisibleIds(['O6uvpzGd5pu', 'fdc6uOvgoji'])
 
-        expect(mockMapGL.setFilter).toHaveBeenCalledWith('layer-1', [
-            'all',
-            isPolygon,
-            idFilter(['O6uvpzGd5pu', 'fdc6uOvgoji']),
-        ])
+        expect(mockMapGL.setFilter).toHaveBeenCalledWith(
+            'layer-1',
+            ['all', isPolygon, idFilter(['O6uvpzGd5pu', 'fdc6uOvgoji'])],
+            { validate: false }
+        )
         expect(mockMapGL.setFilter).toHaveBeenCalledWith(
             'layer-1-points',
-            idFilter(['O6uvpzGd5pu', 'fdc6uOvgoji'])
+            idFilter(['O6uvpzGd5pu', 'fdc6uOvgoji']),
+            { validate: false }
         )
     })
     it('Should not filter raster layers, which draw no features', () => {
@@ -318,7 +319,8 @@ describe('Layer', () => {
         )
         expect(mockMapGL.setFilter).toHaveBeenCalledWith(
             'layer-1',
-            expect.anything()
+            expect.anything(),
+            { validate: false }
         )
     })
     it('Should restore the original static filter when shown ids is cleared', () => {
@@ -329,12 +331,16 @@ describe('Layer', () => {
         layer.addTo(mockMap)
         layer.setVisibleIds(null)
 
-        expect(mockMapGL.setFilter).toHaveBeenCalledWith('layer-1', [
-            '==',
-            '$type',
-            'Polygon',
-        ])
-        expect(mockMapGL.setFilter).toHaveBeenCalledWith('layer-1-points', null)
+        expect(mockMapGL.setFilter).toHaveBeenCalledWith(
+            'layer-1',
+            ['==', '$type', 'Polygon'],
+            { validate: false }
+        )
+        expect(mockMapGL.setFilter).toHaveBeenCalledWith(
+            'layer-1-points',
+            null,
+            { validate: false }
+        )
     })
     it('Should invalidate the map interactive-layer cache when visibility changes, so a re-shown layer stays clickable/hoverable', () => {
         const layer = new Layer()
