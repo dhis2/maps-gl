@@ -509,6 +509,14 @@ class Layer extends Evented {
         })
     }
 
+    // Override if the layer hides features in other ways
+    _getOverlayIds() {
+        return filterVisibleIds(
+            [...new Set([...this._hoverIds, ...this._selectedIds])],
+            this._visibleIdSet
+        )
+    }
+
     // Syncs the highlight overlay with the currently visible hovered/selected ids
     _syncOverlay() {
         const map = this.getMap()
@@ -517,11 +525,9 @@ class Layer extends Evented {
             return
         }
 
-        const ids = filterVisibleIds(
-            [...new Set([...this._hoverIds, ...this._selectedIds])],
-            this._visibleIdSet
+        const features = this._getOverlayIds().flatMap(id =>
+            this.getFeaturesById(id)
         )
-        const features = ids.flatMap(id => this.getFeaturesById(id))
 
         updateHighlightOverlay(map, {
             id: this.getId(),
