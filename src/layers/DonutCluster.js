@@ -175,7 +175,22 @@ class DonutCluster extends Cluster {
                 continue
             }
 
+            const key = [
+                coordinates.join(),
+                properties.point_count,
+                ...groups.map(
+                    (group, i) => properties[`g${group.colorGroup ?? i}`]
+                ),
+            ].join('|')
             let cluster = this.clusters[cluster_id]
+
+            // A cluster id can pass to another cluster while tiles reload
+            if (cluster && cluster._key !== key) {
+                cluster._listenerAc?.abort()
+                cluster.remove()
+                delete this.clustersOnScreen[cluster_id]
+                cluster = null
+            }
 
             if (!cluster) {
                 const segments = groups.map((group, i) => ({
@@ -230,6 +245,7 @@ class DonutCluster extends Cluster {
                     { signal }
                 )
                 cluster._listenerAc = ac
+                cluster._key = key
 
                 this.clusters[cluster_id] = cluster
             }

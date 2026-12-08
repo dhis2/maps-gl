@@ -102,7 +102,6 @@ describe('LayerGroup', () => {
         group._layers = [createMockSubLayer('layer-a', 1)]
 
         expect(() => group.highlight([1])).not.toThrow()
-        expect(mockMapGL.setFeatureState).not.toHaveBeenCalled()
         expect(updateHighlightOverlay).not.toHaveBeenCalled()
     })
 

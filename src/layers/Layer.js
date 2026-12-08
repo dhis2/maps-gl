@@ -158,9 +158,9 @@ class Layer extends Evented {
                         mapgl.removeSource(id)
                     }
                 })
-
-                removeHighlightOverlay(map, this.getId(), this._overlayLayerIds)
             }
+
+            removeHighlightOverlay(map, this.getId(), this._overlayLayerIds)
             this._overlayLayerIds = []
         }
 
@@ -500,9 +500,11 @@ class Layer extends Evented {
             ) {
                 return
             }
+            // maps-gl builds this filter, and MapLibre's validation copies the whole style
             mapgl.setFilter(
                 id,
-                buildVisibleIdsFilter(this._visibleIds, baseFilter)
+                buildVisibleIdsFilter(this._visibleIds, baseFilter),
+                { validate: false }
             )
         })
     }
