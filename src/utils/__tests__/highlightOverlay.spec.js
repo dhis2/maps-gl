@@ -360,6 +360,34 @@ describe('highlightOverlay', () => {
         })
     })
 
+    it('replaces the data when an update adds or removes more than 10,000 features, since MapLibre 5 fails on larger diffs', () => {
+        const mapgl = createMockMapgl()
+        const map = createMockMap(mapgl)
+        createHighlightOverlay(map, {
+            id: 'layer-1',
+            glLayers: [{ id: 'layer-1-point', type: 'circle', paint: {} }],
+        })
+        const source = mapgl.getSource(getOverlaySourceId('layer-1'))
+        const features = Array.from({ length: 10001 }, (_, i) => feature(i))
+
+        updateHighlightOverlay(map, { id: 'layer-1', features })
+        updateHighlightOverlay(map, {
+            id: 'layer-1',
+            features: features.slice(0, 1),
+        })
+        updateHighlightOverlay(map, { id: 'layer-1', features: [] })
+
+        expect(source.setData.mock.calls).toEqual([
+            [{ type: 'FeatureCollection', features }],
+        ])
+        expect(source.updateData).toHaveBeenCalledTimes(2)
+        expect(source.updateData.mock.calls[0][0].remove).toHaveLength(10000)
+        expect(source.updateData).toHaveBeenLastCalledWith({
+            add: [],
+            remove: [0],
+        })
+    })
+
     it('sends nothing when the features and color are unchanged', () => {
         const mapgl = createMockMapgl()
         const map = createMockMap(mapgl)

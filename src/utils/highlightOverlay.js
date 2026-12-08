@@ -12,6 +12,9 @@ const ICON_HALO_RADIUS = 14
 const ICON_HALO_BLUR = 0.6
 const ICON_HALO_COLOR = '#333333'
 
+// MapLibre 5's geojson-vt overflows the stack on large updateData() diffs (fixed in MapLibre 6)
+const MAX_DIFF_SIZE = 10000
+
 // WeakMap so mapgl instances are not prevented from being GC'd
 const _overlays = new WeakMap()
 
@@ -191,7 +194,11 @@ export const updateHighlightOverlay = (map, { id, features, color }) => {
     )
 
     if (add.length || remove.length) {
-        source.updateData({ add, remove })
+        if (add.length + remove.length > MAX_DIFF_SIZE) {
+            source.setData(featureCollection(features))
+        } else {
+            source.updateData({ add, remove })
+        }
         overlay.featureIds = featureIds
         showWhenNeeded(mapgl, overlay)
     }
