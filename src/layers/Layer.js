@@ -2,10 +2,28 @@ import bbox from '@turf/bbox'
 import { Evented } from 'maplibre-gl'
 import { v4 as uuidv4 } from 'uuid'
 import { bufferSource } from '../utils/buffers.js'
+import { filterVisibleIds, isSameIds, normalizeIds } from '../utils/core.js'
+import { idFilter } from '../utils/filters.js'
 import { featureCollection } from '../utils/geometry.js'
+import {
+    createHighlightOverlay,
+    updateHighlightOverlay,
+    removeHighlightOverlay,
+    setHighlightOverlayVisibility,
+} from '../utils/highlightOverlay.js'
 import { addImages } from '../utils/images.js'
 import { labelSource } from '../utils/labels.js'
 import { setLayersOpacity, clearLayerOpacityCache } from '../utils/opacity.js'
+
+const buildVisibleIdsFilter = (ids, baseFilter) => {
+    if (!ids) {
+        return baseFilter ?? null
+    }
+
+    const idsFilter = idFilter(ids)
+
+    return baseFilter ? ['all', baseFilter, idsFilter] : idsFilter
+}
 
 class Layer extends Evented {
     constructor(options = {}) {
@@ -17,6 +35,16 @@ class Layer extends Evented {
         this._features = []
         this._isVisible = true
         this._interactiveIds = []
+        this._visibleIdsFilterExemptIds = new Set()
+        this._overlayLayerIds = []
+        this._hoverIds = []
+        this._selectedIds = []
+        this._visibleIds = null
+        this._visibleIdSet = null
+        this._highlightColor = undefined
+        this._featuresIndexSource = null
+        this._featuresByUid = null
+        this._featuresById = null
 
         this.options = options
 
@@ -26,7 +54,8 @@ class Layer extends Evented {
     }
 
     async addTo(map) {
-        const { opacity, onClick, onRightClick } = this.options
+        const { opacity, onClick, onRightClick, onMouseEnter, onMouseLeave } =
+            this.options
 
         this._map = map
 
@@ -58,6 +87,24 @@ class Layer extends Evented {
                     mapgl.addLayer(layer, beforeId)
                 }
             })
+
+            // Layers come back with their own filter, e.g. after a basemap switch
+            if (this._visibleIds) {
+                this._applyVisibleIds()
+            }
+        }
+
+        if (map.styleIsLoaded()) {
+            this._overlayLayerIds = createHighlightOverlay(map, {
+                id: this.getId(),
+                glLayers: layers,
+                beforeId,
+            })
+
+            // Replays a highlight/selection recorded before the overlay existed
+            if (this._hoverIds.length || this._selectedIds.length) {
+                this._syncOverlay()
+            }
         }
 
         if (!this.isVisible()) {
@@ -76,6 +123,14 @@ class Layer extends Evented {
             this.on('contextmenu', onRightClick)
         }
 
+        if (onMouseEnter) {
+            this.on('mouseenter', onMouseEnter)
+        }
+
+        if (onMouseLeave) {
+            this.on('mouseleave', onMouseLeave)
+        }
+
         this.onAdd()
     }
 
@@ -83,7 +138,8 @@ class Layer extends Evented {
         const mapgl = map.getMapGL()
         const source = this.getSource()
         const layers = this.getLayers()
-        const { onClick, onRightClick } = this.options
+        const { onClick, onRightClick, onMouseEnter, onMouseLeave } =
+            this.options
 
         this.onRemove()
 
@@ -103,6 +159,9 @@ class Layer extends Evented {
                     }
                 })
             }
+
+            removeHighlightOverlay(map, this.getId(), this._overlayLayerIds)
+            this._overlayLayerIds = []
         }
 
         if (onClick) {
@@ -111,6 +170,14 @@ class Layer extends Evented {
 
         if (onRightClick) {
             this.off('contextmenu', onRightClick)
+        }
+
+        if (onMouseEnter) {
+            this.off('mouseenter', onMouseEnter)
+        }
+
+        if (onMouseLeave) {
+            this.off('mouseleave', onMouseLeave)
         }
 
         this._map = null
@@ -150,7 +217,16 @@ class Layer extends Evented {
                         mapgl.setLayoutProperty(layer.id, 'visibility', value)
                     }
                 })
+
+                setHighlightOverlayVisibility(
+                    this.getMap(),
+                    this.getId(),
+                    isVisible
+                )
             }
+
+            // isInteractive() depends on visibility, so the map's cached interactive ids go stale
+            this.getMap()?.invalidateInteractiveLayerIds?.()
         }
 
         this._isVisible = isVisible
@@ -202,7 +278,8 @@ class Layer extends Evented {
     }
 
     addLayer(layer, layerOptions = {}) {
-        const { isInteractive, opacityFactor } = layerOptions
+        const { isInteractive, opacityFactor, excludeFromVisibleIdsFilter } =
+            layerOptions
 
         this._layers.push(layer)
 
@@ -213,6 +290,11 @@ class Layer extends Evented {
         if (opacityFactor) {
             this._opacityFactor = opacityFactor
         }
+
+        // e.g. a mask holding the hidden features, which a visible-ids filter would empty
+        if (excludeFromVisibleIdsFilter) {
+            this._visibleIdsFilterExemptIds.add(layer.id)
+        }
     }
 
     getLayers() {
@@ -221,6 +303,10 @@ class Layer extends Evented {
 
     hasLayerId(id) {
         return this.getLayers().some(layer => layer.id === id)
+    }
+
+    handlesMouseEnter() {
+        return Boolean(this.listens('mouseenter'))
     }
 
     move() {
@@ -238,20 +324,41 @@ class Layer extends Evented {
                 mapgl.moveLayer(layer.id, beforeId)
             }
         })
+
+        // Keeps the highlight overlay above the base layers
+        this._overlayLayerIds.forEach(layerId => {
+            mapgl.moveLayer(layerId, beforeId)
+        })
     }
 
     getFeatures() {
         return this._features
     }
 
-    // Returns all features having a string or numeric id
+    // Returns the features with this uid, or else the feature with this numeric id
     getFeaturesById(id) {
-        const features =
-            typeof id === 'string'
-                ? this._features.filter(f => f.properties.id === id)
-                : this._features.filter(f => f.id === id)
+        if (this._featuresIndexSource !== this._features) {
+            this._featuresIndexSource = this._features
+            this._featuresByUid = new Map()
+            this._featuresById = new Map()
+            this._features.forEach(f => {
+                const uid = f.properties.id
 
-        return features.map(f => ({ ...f, source: this.getId() }))
+                if (!this._featuresByUid.has(uid)) {
+                    this._featuresByUid.set(uid, [])
+                }
+                this._featuresByUid.get(uid).push(f)
+                this._featuresById.set(f.id, f)
+            })
+        }
+
+        const features = this._featuresByUid.get(id) ?? [
+            this._featuresById.get(id),
+        ]
+
+        return features
+            .filter(Boolean)
+            .map(feature => ({ ...feature, source: this.getId() }))
     }
 
     // Adds integer id for each feature (required by Feature State)
@@ -350,13 +457,87 @@ class Layer extends Evented {
         return mapgl.getZoom() >= mapgl.getMaxZoom()
     }
 
-    // Highlight a layer feature
-    highlight(id) {
+    // Hover and selection share one highlight color (last caller wins)
+
+    highlight(ids, color) {
+        this._hoverIds = normalizeIds(ids)
+        this._highlightColor = color
+        this._syncOverlay()
+    }
+
+    select(ids, color) {
+        this._selectedIds = normalizeIds(ids)
+        this._highlightColor = color
+        this._syncOverlay()
+    }
+
+    // null/undefined ids restore each layer's own filter
+    setVisibleIds(ids) {
+        if (isSameIds(ids, this._visibleIds)) {
+            return
+        }
+
+        this._visibleIds = ids
+        this._visibleIdSet = ids ? new Set(ids) : null
+        this._applyVisibleIds()
+
+        // A group sub-layer has none, and emptying the overlay the group filled makes it blink
+        if (this._hoverIds.length || this._selectedIds.length) {
+            this._syncOverlay()
+        }
+    }
+
+    // Override if the layer can't be filtered by id
+    _applyVisibleIds() {
+        const mapgl = this.getMapGL()
+
+        if (!mapgl) {
+            return
+        }
+
+        this.getLayers().forEach(({ id, type, filter: baseFilter }) => {
+            // Raster layers draw no features to filter
+            if (
+                type === 'raster' ||
+                this._visibleIdsFilterExemptIds.has(id) ||
+                !mapgl.getLayer(id)
+            ) {
+                return
+            }
+            // maps-gl builds this filter, and MapLibre's validation copies the whole style
+            mapgl.setFilter(
+                id,
+                buildVisibleIdsFilter(this._visibleIds, baseFilter),
+                { validate: false }
+            )
+        })
+    }
+
+    // Override if the layer hides features in other ways
+    _getOverlayIds() {
+        return filterVisibleIds(
+            [...new Set([...this._hoverIds, ...this._selectedIds])],
+            this._visibleIdSet
+        )
+    }
+
+    // Syncs the highlight overlay with the currently visible hovered/selected ids
+    _syncOverlay() {
         const map = this.getMap()
 
-        if (map) {
-            map.setHoverState(id ? this.getFeaturesById(id) : null)
+        if (!map) {
+            return
         }
+
+        const features = this._getOverlayIds().flatMap(id =>
+            this.getFeaturesById(id)
+        )
+
+        updateHighlightOverlay(map, {
+            id: this.getId(),
+            features,
+            color: this._highlightColor,
+        })
     }
 
     // Override if needed in subclass
