@@ -369,6 +369,21 @@ describe('Layer', () => {
             { validate: false }
         )
     })
+    it('Should skip a layer registered with excludeFromVisibleIdsFilter, leaving its own filter untouched', () => {
+        const layer = new Layer({ data })
+        layer.addLayer({ id: 'layer-1' })
+        layer.addLayer(
+            { id: 'layer-1-mask' },
+            { excludeFromVisibleIdsFilter: true }
+        )
+
+        layer.addTo(mockMap)
+        mockMapGL.setFilter.mockClear()
+        layer.setVisibleIds(['O6uvpzGd5pu'])
+
+        const filteredIds = mockMapGL.setFilter.mock.calls.map(([id]) => id)
+        expect(filteredIds).toEqual(['layer-1'])
+    })
     it('Should invalidate the map interactive-layer cache when visibility changes, so a re-shown layer stays clickable/hoverable', () => {
         const layer = new Layer()
         layer.addLayer({ id: 'layer-1' })

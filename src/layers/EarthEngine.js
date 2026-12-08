@@ -5,6 +5,7 @@ import { defaultOptions, getWorkerOptions } from '../utils/earthengine.js'
 import { isPoint, featureCollection } from '../utils/geometry.js'
 import { polygonLayer, outlineLayer, pointLayer } from '../utils/layers.js'
 import { setPrecision } from '../utils/numbers.js'
+import { maskOpacity, noDataColor } from '../utils/style.js'
 import Layer from './Layer.js'
 
 class EarthEngine extends Layer {
@@ -34,10 +35,14 @@ class EarthEngine extends Layer {
                         }
 
                         if (this._addId === addId) {
+                            // The source follows the current org unit filter, the layers never change
                             this.createSource()
-                            this.createLayers()
+                            if (!this.getLayers().length) {
+                                this.createLayers()
+                            }
                             super.addTo(map)
                             this.onLoad()
+                            this._updateMask()
 
                             this._isLoading = false
 
@@ -97,6 +102,12 @@ class EarthEngine extends Layer {
                 type: 'geojson',
                 data: featureCollection(this.getFilteredFeatures()),
             })
+
+            this.setSource(`${id}-mask`, {
+                type: 'geojson',
+                data: featureCollection([]),
+            })
+            this._maskIds = []
         }
     }
 
@@ -113,6 +124,18 @@ class EarthEngine extends Layer {
         })
 
         if (this.options.data) {
+            this.addLayer(
+                {
+                    id: `${id}-mask`,
+                    type: 'fill',
+                    source: `${id}-mask`,
+                    paint: {
+                        'fill-color': noDataColor,
+                        'fill-opacity': maskOpacity,
+                    },
+                },
+                { excludeFromVisibleIdsFilter: true }
+            )
             this.addLayer(polygonLayer({ id, source, opacity: 0.9 }), {
                 isInteractive,
             })
@@ -227,6 +250,52 @@ class EarthEngine extends Layer {
         if (source) {
             source.setData(featureCollection(this.getFilteredFeatures()))
         }
+
+        this._updateMask()
+    }
+
+    setVisibleIds(ids) {
+        super.setVisibleIds(ids)
+        this._visibleIds = ids
+        this._updateMask()
+    }
+
+    _updateMask() {
+        const mapgl = this.getMapGL()
+        const maskSource = mapgl?.getSource(`${this.getId()}-mask`)
+
+        if (!maskSource) {
+            return
+        }
+
+        const { _filteredFeatureIds: filteredIds, _visibleIds: visibleIds } =
+            this
+        const filteredIdSet = Array.isArray(filteredIds)
+            ? new Set(filteredIds)
+            : null
+        const visibleIdSet = Array.isArray(visibleIds)
+            ? new Set(visibleIds)
+            : null
+
+        const hidden = this.getFeatures().filter(feature => {
+            const id = feature.properties.id
+            const passesFilter = !filteredIdSet || filteredIdSet.has(id)
+            const passesVisible = !visibleIdSet || visibleIdSet.has(id)
+
+            return !(passesFilter && passesVisible)
+        })
+        const hiddenIds = hidden.map(feature => feature.id)
+        const isUnchanged =
+            hiddenIds.length === this._maskIds?.length &&
+            hiddenIds.every((id, index) => id === this._maskIds[index])
+
+        // Org unit boundaries are heavy to send to the map again
+        if (isUnchanged) {
+            return
+        }
+
+        this._maskIds = hiddenIds
+        maskSource.setData(featureCollection(hidden))
     }
 }
 
