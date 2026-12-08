@@ -480,7 +480,11 @@ class Layer extends Evented {
         this._visibleIds = ids
         this._visibleIdSet = ids ? new Set(ids) : null
         this._applyVisibleIds()
-        this._syncOverlay()
+
+        // A group sub-layer has none, and emptying the overlay the group filled makes it blink
+        if (this._hoverIds.length || this._selectedIds.length) {
+            this._syncOverlay()
+        }
     }
 
     // Override if the layer can't be filtered by id

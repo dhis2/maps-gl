@@ -296,6 +296,14 @@ describe('Layer', () => {
             color: '#FFC800',
         })
     })
+    it("Should leave the overlay alone when visible ids change on a layer without hover or selection, since a group fills its sub-layers' overlays", () => {
+        const layer = new Layer({ data })
+        layer.addTo(mockMap)
+
+        layer.setVisibleIds(['O6uvpzGd5pu'])
+
+        expect(updateHighlightOverlay).not.toHaveBeenCalled()
+    })
     it('Should drop a hovered/selected id from the overlay once setVisibleIds() filters it out', () => {
         const layer = new Layer({ data })
         const source = layer.getId()
