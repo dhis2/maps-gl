@@ -150,9 +150,9 @@ class Layer extends Evented {
                         mapgl.removeSource(id)
                     }
                 })
-
-                removeHighlightOverlay(map, this.getId(), this._overlayLayerIds)
             }
+
+            removeHighlightOverlay(map, this.getId(), this._overlayLayerIds)
             this._overlayLayerIds = []
         }
 
@@ -470,7 +470,10 @@ class Layer extends Evented {
             if (type === 'raster') {
                 return
             }
-            mapgl.setFilter(id, buildVisibleIdsFilter(ids, baseFilter))
+            // maps-gl builds this filter, and MapLibre's validation copies the whole style
+            mapgl.setFilter(id, buildVisibleIdsFilter(ids, baseFilter), {
+                validate: false,
+            })
         })
 
         const dropped = dropHiddenIds(this._hoverIds, this._selectedIds, ids)
