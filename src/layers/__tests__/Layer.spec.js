@@ -381,14 +381,8 @@ describe('Layer', () => {
         mockMapGL.setFilter.mockClear()
         layer.setVisibleIds(['O6uvpzGd5pu'])
 
-        expect(mockMapGL.setFilter).toHaveBeenCalledWith(
-            'layer-1',
-            expect.anything()
-        )
-        expect(mockMapGL.setFilter).not.toHaveBeenCalledWith(
-            'layer-1-mask',
-            expect.anything()
-        )
+        const filteredIds = mockMapGL.setFilter.mock.calls.map(([id]) => id)
+        expect(filteredIds).toEqual(['layer-1'])
     })
     it('Should invalidate the map interactive-layer cache when visibility changes, so a re-shown layer stays clickable/hoverable', () => {
         const layer = new Layer()
