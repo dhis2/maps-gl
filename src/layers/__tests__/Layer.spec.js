@@ -314,15 +314,8 @@ describe('Layer', () => {
         layer.addTo(mockMap)
         layer.setVisibleIds(['O6uvpzGd5pu'])
 
-        expect(mockMapGL.setFilter).not.toHaveBeenCalledWith(
-            'layer-1-raster',
-            expect.anything()
-        )
-        expect(mockMapGL.setFilter).toHaveBeenCalledWith(
-            'layer-1',
-            expect.anything(),
-            { validate: false }
-        )
+        const filteredIds = mockMapGL.setFilter.mock.calls.map(([id]) => id)
+        expect(filteredIds).toEqual(['layer-1'])
     })
     it("Should restore each layer's own filter when visible ids are cleared", () => {
         const layer = new Layer({ data })
