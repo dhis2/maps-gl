@@ -164,6 +164,9 @@ describe('DHIS2 Maps-gl Map', () => {
             fire: jest.fn(),
             handlesMouseEnter: jest.fn(() => false),
             highlight: jest.fn(),
+            isOnMap: () => true,
+            removeFrom: jest.fn(),
+            move: jest.fn(),
         })
 
         const moveTo = (map, layerId, featureId) => {
@@ -250,6 +253,95 @@ describe('DHIS2 Maps-gl Map', () => {
             expect(mockLayer.fire).toHaveBeenCalledWith('mouseleave')
             expect(map._hoveredLayer).toBeNull()
             expect(map._hoveredFeatureId).toBeNull()
+        })
+
+        describe('when the hovered layer is removed', () => {
+            // As maps-app replaces a layer at each period of a timeline playback
+            const replaceHoveredLayer = async ({ leaveMap = false } = {}) => {
+                const map = new Map('el')
+                const mapgl = map.getMapGL()
+                const layerA = createMockLayer('layer-a', 1)
+                const layerB = createMockLayer('layer-b', 1)
+                map._layers = [layerA]
+                mapgl.once = jest.fn()
+                mapgl.unproject = jest.fn(() => ({ lng: 10, lat: 20 }))
+                jest.spyOn(map, 'hideLabel')
+
+                mapgl.queryRenderedFeatures = jest.fn(() => [
+                    { layer: { id: 'layer-a' }, properties: { id: 1 } },
+                ])
+                map.onMouseMove({ point: { x: 5, y: 6 } })
+                await map.removeLayer(layerA)
+                if (leaveMap) {
+                    map.onMouseOut({})
+                }
+                mapgl.queryRenderedFeatures = jest.fn(() => [
+                    { layer: { id: 'layer-b' }, properties: { id: 1 } },
+                ])
+                await map.addLayer(layerB)
+                layerB.fire.mockClear()
+                layerB.onMouseMove.mockClear()
+
+                const onIdle = mapgl.once.mock.calls.find(
+                    ([type]) => type === 'idle'
+                )?.[1]
+                onIdle?.()
+
+                return { map, layerA, layerB }
+            }
+
+            it('ends the hover before the layer leaves the map, so the app hears mouseleave', async () => {
+                const { map, layerA } = await replaceHoveredLayer()
+
+                expect(layerA.fire).toHaveBeenLastCalledWith('mouseleave')
+                expect(
+                    layerA.fire.mock.invocationCallOrder.at(-1)
+                ).toBeLessThan(layerA.removeFrom.mock.invocationCallOrder[0])
+                expect(layerA.highlight).toHaveBeenLastCalledWith(null)
+                expect(map.hideLabel).toHaveBeenCalled()
+            })
+
+            it('hovers the layer added next at the pointer once the map is drawn, so its label shows the new values without a pointer move', async () => {
+                const { layerB } = await replaceHoveredLayer()
+
+                expect(layerB.fire).toHaveBeenCalledWith(
+                    'mouseenter',
+                    expect.objectContaining({ feature: expect.anything() })
+                )
+                expect(layerB.onMouseMove).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        point: { x: 5, y: 6 },
+                        lngLat: { lng: 10, lat: 20 },
+                    }),
+                    expect.anything()
+                )
+                expect(layerB.highlight).toHaveBeenLastCalledWith(1)
+            })
+
+            it('does not hover the layer added next when the pointer left the map', async () => {
+                const { layerB } = await replaceHoveredLayer({
+                    leaveMap: true,
+                })
+
+                expect(layerB.fire).not.toHaveBeenCalled()
+                expect(layerB.onMouseMove).not.toHaveBeenCalled()
+            })
+
+            it('ends the hover on a sub-layer when its group is removed', async () => {
+                const map = new Map('el')
+                const subLayer = { fire: jest.fn(), highlight: jest.fn() }
+                const group = {
+                    ...createMockLayer('sub-1', 1),
+                    getSubLayerFromId: () => subLayer,
+                }
+                map._layers = [group]
+
+                moveTo(map, 'sub-1', 1)
+                await map.removeLayer(group)
+
+                expect(subLayer.fire).toHaveBeenLastCalledWith('mouseleave')
+                expect(group.highlight).toHaveBeenLastCalledWith(null)
+            })
         })
 
         describe('hover highlight', () => {
