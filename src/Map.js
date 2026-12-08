@@ -64,7 +64,10 @@ export class MapGL extends Evented {
         this._mouseMoveEnabled = true
         this._hoveredLayer = null
         this._hoveredFeatureId = null
+        this._hoveredFeatureLayerId = null
         this._hoverHighlightLayer = null
+        this._pointer = null
+        this._hoverWhenLayerAdded = false
 
         // Translate strings
         if (locale) {
@@ -146,11 +149,25 @@ export class MapGL extends Evented {
         }
 
         this.orderOverlays()
+
+        if (this._hoverWhenLayerAdded) {
+            this._hoverWhenLayerAdded = false
+            this._mapgl.once('idle', this._hoverAtPointer)
+        }
     }
 
     async removeLayer(layer) {
         this._layers = this._layers.filter(l => l !== layer)
         this._interactiveLayerIds = null
+
+        // A removed layer no longer hears mouseleave; the layer added next gets the hover
+        if (
+            this._hoveredLayer &&
+            layer.hasLayerId(this._hoveredFeatureLayerId)
+        ) {
+            this._endHover()
+            this._hoverWhenLayerAdded = true
+        }
 
         await layer.removeFrom(this)
 
@@ -274,6 +291,8 @@ export class MapGL extends Evented {
     }
 
     onMouseMove = evt => {
+        this._pointer = { point: evt.point, originalEvent: evt.originalEvent }
+
         if (!this._mouseMoveEnabled) {
             return
         }
@@ -338,7 +357,29 @@ export class MapGL extends Evented {
         }
         this._hoveredLayer = nextHover
         this._hoveredFeatureId = nextHover ? featureId : null
+        this._hoveredFeatureLayerId = nextHover ? feature.layer.id : null
         this._updateHoverHighlight(nextHover, feature)
+    }
+
+    _endHover() {
+        this.hideLabel()
+
+        if (this._hoveredLayer) {
+            this._hoveredLayer.fire('mouseleave')
+            this._hoveredLayer = null
+            this._hoveredFeatureId = null
+            this._hoveredFeatureLayerId = null
+            this._updateHoverHighlight(null)
+        }
+    }
+
+    _hoverAtPointer = () => {
+        if (this._pointer && this._mapgl) {
+            this.onMouseMove({
+                ...this._pointer,
+                lngLat: this._mapgl.unproject(this._pointer.point),
+            })
+        }
     }
 
     // Highlights the hovered feature unless its layer handles mouseenter itself
@@ -419,14 +460,8 @@ export class MapGL extends Evented {
         ) {
             return
         }
-        this.hideLabel()
-
-        if (this._hoveredLayer) {
-            this._hoveredLayer.fire('mouseleave')
-            this._hoveredLayer = null
-            this._hoveredFeatureId = null
-            this._updateHoverHighlight(null)
-        }
+        this._pointer = null
+        this._endHover()
     }
 
     onError = evt => {
