@@ -1,10 +1,11 @@
 import getEarthEngineWorker from '../earthengine/index.js'
 import { getBufferGeometry } from '../utils/buffers.js'
-import { setTemplate } from '../utils/core.js'
+import { filterVisibleIds, setTemplate } from '../utils/core.js'
 import { defaultOptions, getWorkerOptions } from '../utils/earthengine.js'
 import { isPoint, featureCollection } from '../utils/geometry.js'
 import { polygonLayer, outlineLayer, pointLayer } from '../utils/layers.js'
 import { setPrecision } from '../utils/numbers.js'
+import { maskOpacity, noDataColor } from '../utils/style.js'
 import Layer from './Layer.js'
 
 class EarthEngine extends Layer {
@@ -34,10 +35,14 @@ class EarthEngine extends Layer {
                         }
 
                         if (this._addId === addId) {
+                            // The source follows the current org unit filter, the layers never change
                             this.createSource()
-                            this.createLayers()
+                            if (!this.getLayers().length) {
+                                this.createLayers()
+                            }
                             super.addTo(map)
                             this.onLoad()
+                            this._updateMask()
 
                             this._isLoading = false
 
@@ -97,6 +102,12 @@ class EarthEngine extends Layer {
                 type: 'geojson',
                 data: featureCollection(this.getFilteredFeatures()),
             })
+
+            this.setSource(`${id}-mask`, {
+                type: 'geojson',
+                data: featureCollection([]),
+            })
+            this._maskIds = []
         }
     }
 
@@ -113,6 +124,18 @@ class EarthEngine extends Layer {
         })
 
         if (this.options.data) {
+            this.addLayer(
+                {
+                    id: `${id}-mask`,
+                    type: 'fill',
+                    source: `${id}-mask`,
+                    paint: {
+                        'fill-color': noDataColor,
+                        'fill-opacity': maskOpacity,
+                    },
+                },
+                { excludeFromVisibleIdsFilter: true }
+            )
             this.addLayer(polygonLayer({ id, source, opacity: 0.9 }), {
                 isInteractive,
             })
@@ -221,12 +244,61 @@ class EarthEngine extends Layer {
     // Filter the org units features shown
     filter(ids) {
         this._filteredFeatureIds = ids
+        this._filteredIdSet = Array.isArray(ids) ? new Set(ids) : null
 
         const source = this.getMapGL().getSource(this.getId())
 
         if (source) {
             source.setData(featureCollection(this.getFilteredFeatures()))
         }
+
+        this._updateMask()
+        this._syncOverlay()
+    }
+
+    // Org units hidden by filter() lose their highlight too
+    _getOverlayIds() {
+        return filterVisibleIds(super._getOverlayIds(), this._filteredIdSet)
+    }
+
+    _applyVisibleIds() {
+        super._applyVisibleIds()
+        this._updateMask()
+    }
+
+    _updateMask() {
+        const mapgl = this.getMapGL()
+        const maskSource = mapgl?.getSource(`${this.getId()}-mask`)
+
+        if (!maskSource) {
+            return
+        }
+
+        const filteredIds = this._filteredFeatureIds
+        const filteredIdSet = Array.isArray(filteredIds)
+            ? new Set(filteredIds)
+            : null
+        const visibleIdSet = this._visibleIdSet
+
+        const hidden = this.getFeatures().filter(feature => {
+            const id = feature.properties.id
+            const passesFilter = !filteredIdSet || filteredIdSet.has(id)
+            const passesVisible = !visibleIdSet || visibleIdSet.has(id)
+
+            return !(passesFilter && passesVisible)
+        })
+        const hiddenIds = hidden.map(feature => feature.id)
+        const isUnchanged =
+            hiddenIds.length === this._maskIds?.length &&
+            hiddenIds.every((id, index) => id === this._maskIds[index])
+
+        // Org unit boundaries are heavy to send to the map again
+        if (isUnchanged) {
+            return
+        }
+
+        this._maskIds = hiddenIds
+        maskSource.setData(featureCollection(hidden))
     }
 }
 

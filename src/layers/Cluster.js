@@ -30,6 +30,7 @@ class Cluster extends Layer {
             this._polygonsOnMap = []
 
             // Translate from polygon to point before clustering
+            // so highlight()/select() has no visible effect on polygons
             this._features = this._features.map(f => {
                 if (f.geometry.type === 'Polygon') {
                     this._polygons[f.id] = f
@@ -245,6 +246,30 @@ class Cluster extends Layer {
         return this.getMapGL().querySourceFeatures(this.getId())
     }
 
+    // Clusters can't be filtered by id, so the visible features are re-sent and re-clustered
+    _applyVisibleIds() {
+        const mapgl = this.getMapGL()
+        const source = mapgl?.getSource(this.getId())
+
+        if (!source) {
+            return
+        }
+
+        const visibleIds = this._visibleIdSet
+        const features = visibleIds
+            ? this.getFeatures().filter(f => visibleIds.has(f.properties.id))
+            : this.getFeatures()
+
+        // Its legs and cluster id belong to the old data
+        this.unspiderfy()
+        source.setData(featureCollection(features))
+
+        if (this._hasPolygons) {
+            mapgl.off('idle', this.updatePolygons)
+            mapgl.once('idle', this.updatePolygons)
+        }
+    }
+
     onSpiderClose = clusterId => {
         this.setClusterOpacity(clusterId)
     }
@@ -275,6 +300,7 @@ class Cluster extends Layer {
     onRemove() {
         this.unspiderfy()
         this.spider = null
+        this.getMapGL()?.off('idle', this.updatePolygons)
     }
 }
 
